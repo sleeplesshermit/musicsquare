@@ -2720,16 +2720,34 @@
     }
 
 
-    function lyricsPlainText(track){
+    function lyricsPlainText(track, mode){
       if(!track || !track.lrc) return '';
-      const lines=String(track.lrc).split(/\r?\n/).map(line=>{
-        return line
+      const seenTs=new Set();
+      const lines=[];
+      for(const raw of String(track.lrc).split(/\r?\n/)){
+        const tsMatch=raw.match(/\[(\d+:\d+(?:\.\d+)?)\]/);
+        let line=raw
           .replace(/\[\d+:\d+(?:\.\d+)?\]/g,'')
           .replace(/\[\d+,\d+\]/g,'')
           .replace(/\(\d+,\d+,\d+\)/g,'')
           .replace(/<\d+,\d+,\d+>/g,'')
           .trim();
-      }).filter(line=>line && !/^\[(ti|ar|al|by|offset|kuwo|ver|ml|length|id|hash|sign|qq|total|language):/i.test(line));
+        if(!line || line==='()' || line==='（）') continue;
+        if(/^\[(ti|ar|al|by|offset|kuwo|ver|ml|length|id|hash|sign|qq|total|language):/i.test(line)) continue;
+        if(mode==='orig'){
+          // Bilingual LRCs pair orig+trans on the same timestamp: keep first.
+          if(tsMatch){
+            if(seenTs.has(tsMatch[1])) continue;
+            seenTs.add(tsMatch[1]);
+          }
+          // Drop inline translation suffix: "orig (译文)" / "orig（译文）"
+          line=line.replace(/\s*[（(][^（）()]*[\u4e00-\u9fff][^（）()]*[）)]\s*$/,'').trim();
+          if(!line) continue;
+          // Drop translation-only parenthesized lines
+          if(/^[（(].*[）)]$/.test(line) && /[\u4e00-\u9fff]/.test(line) && !/[A-Za-z]{3,}/.test(line)) continue;
+        }
+        lines.push(line);
+      }
       if(!lines.length) return '';
       const head=(track.title||'')+(track.artist?' - '+track.artist:'');
       return (head?head+'\n\n':'')+lines.join('\n');
@@ -2751,8 +2769,8 @@
         return ok;
       }
     }
-    function presentLyrics(track, rawLrc){
-      const text=lyricsPlainText({...track, lrc:rawLrc});
+    function presentLyrics(track, rawLrc, mode){
+      const text=lyricsPlainText({...track, lrc:rawLrc}, mode);
       if(!text) return false;
       document.getElementById('lyrics-overlay-title').textContent=
         (track.title||'')+(track.artist?' - '+track.artist:'');
@@ -2767,7 +2785,7 @@
     }
     function showLyricsOverlay(){
       const track=state.currentTrack;
-      if(!track || !presentLyrics(track, track.lrc)){
+      if(!track || !presentLyrics(track, track.lrc, 'orig')){
         showToast(state.lang==='en' ? 'No lyrics for this track yet' : '暂无歌词');
       }
     }
@@ -2809,7 +2827,7 @@
       }
       showToast(state.lang==='en' ? 'Fetching bilingual lyrics…' : '正在获取双语歌词…');
       const lrc=await fetchBilingualLrc(track);
-      if(!lrc || !presentLyrics(track, lrc)){
+      if(!lrc || !presentLyrics(track, lrc, 'bi')){
         showToast(state.lang==='en' ? 'No bilingual lyrics found' : '未找到双语歌词');
       }
     }
