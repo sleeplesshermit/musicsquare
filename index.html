@@ -693,7 +693,7 @@
     /* 歌词区域 */
     .lyrics-container {
       flex: 1 1 auto;
-      min-height: 228px;
+      min-height: 161px; /* title + 3 lyric rows */
       margin-top: 6px;
       padding: 10px 18px 8px;
       border-radius: 16px;
@@ -1226,6 +1226,11 @@
           "player"
           "search"
           "playlist";
+      }
+      .lyrics-container{
+        flex:none;
+        height:161px;
+        min-height:161px;
       }
     }
   </style>
