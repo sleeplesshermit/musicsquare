@@ -1239,6 +1239,13 @@
         height:161px;
         min-height:161px;
       }
+      /* Phone: page scrolls vertically; panels take natural height */
+      html,body{overflow-y:auto;}
+      .app{height:auto;min-height:calc(100vh - 32px);}
+      .layout{display:flex;flex-direction:column;}
+      .panel{flex:none;}
+      .search-results-mini{flex:none;max-height:340px;}
+      .playlist-main{flex:none;max-height:340px;}
     }
   </style>
 </head>
