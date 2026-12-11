@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/guohuiyuan/music-lib/model"
+	"github.com/guohuiyuan/music-lib/netease"
 	"github.com/guohuiyuan/music-lib/soda"
 )
 
@@ -69,6 +70,56 @@ func resolveInfo(id string) (*soda.DownloadInfo, error) {
 	return client.GetDownloadInfo(song)
 }
 
+var searchCache sync.Map // key -> {at time.Time, songs []model.Song}
+type cacheEntry struct {
+	at    time.Time
+	songs []model.Song
+}
+
+func cachedSearch(key string, fetch func() ([]model.Song, error)) ([]model.Song, error) {
+	if v, ok := searchCache.Load(key); ok {
+		if e := v.(cacheEntry); time.Since(e.at) < 10*time.Minute {
+			return e.songs, nil
+		}
+	}
+	songs, err := fetch()
+	if err != nil {
+		time.Sleep(1500 * time.Millisecond) // one retry: search endpoints flap
+		songs, err = fetch()
+	}
+	if err == nil {
+		searchCache.Store(key, cacheEntry{at: time.Now(), songs: songs})
+	}
+	return songs, err
+}
+
+func handleNeteaseSearch(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, 400, map[string]any{"error": "missing q"})
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	songs, err := cachedSearch("netease:"+q, func() ([]model.Song, error) {
+		return netease.New("").Search(q)
+	})
+	if err != nil {
+		writeJSON(w, 502, map[string]any{"error": err.Error()})
+		return
+	}
+	out := make([]map[string]any, 0, limit)
+	for i, s := range songs {
+		if i >= limit {
+			break
+		}
+		out = append(out, songJSON(s))
+	}
+	writeJSON(w, 200, map[string]any{"results": out})
+}
+
 func handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {
@@ -79,7 +130,9 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	songs, err := client.Search(q)
+	songs, err := cachedSearch("qishui:"+q, func() ([]model.Song, error) {
+		return client.Search(q)
+	})
 	if err != nil {
 		writeJSON(w, 502, map[string]any{"error": err.Error()})
 		return
@@ -248,6 +301,7 @@ func main() {
 	mux.HandleFunc("/api/qishui/search", handleSearch)
 	mux.HandleFunc("/api/qishui/track", handleTrack)
 	mux.HandleFunc("/api/qishui/stream", handleStream)
+	mux.HandleFunc("/api/netease/search", handleNeteaseSearch)
 	port := envOr("PORT", "18095")
 	log.Printf("qishui-api listening on :%s (signer=%s)", port, signerURL)
 	srv := &http.Server{Addr: ":" + port, Handler: mux,

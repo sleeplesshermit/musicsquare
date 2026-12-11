@@ -2024,46 +2024,33 @@
 
     // 网易云搜索：qijieya meting search
     async function searchNetease(kw, page, num){
+      // Search via station backend (qijieya meting search is down);
+      // playback/lyrics still resolve through meting in fetchNeteaseDetails.
       const requestLimit=Math.max(1,page||1)*Math.max(1,num||10);
-      const url=`https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(kw)}&limit=${encodeURIComponent(requestLimit)}&server=netease`;
+      const url=`/api/netease/search?q=${encodeURIComponent(kw)}&limit=${encodeURIComponent(requestLimit)}`;
       let added=0;
-
-      function pickQueryParam(rawUrl, key){
-        if(!rawUrl)return '';
-        try{
-          return new URL(rawUrl, window.location.href).searchParams.get(key) || '';
-        }catch(e){
-          const m=String(rawUrl).match(new RegExp('[?&]'+key+'=([^&]+)'));
-          return m ? decodeURIComponent(m[1]) : '';
-        }
-      }
-
       try{
         const res=await fetch(url);
         const json=await res.json();
-        if(!Array.isArray(json))return 0;
-
-        json.forEach((it, idx)=>{
-          const songId = pickQueryParam(it.url, 'id') || `${kw}-${idx+1}`;
-          const uid=`netease-${songId}`;
+        const list=Array.isArray(json?.results)?json.results:[];
+        list.forEach((it, idx)=>{
+          if(!it.id) return;
+          const uid=`netease-${it.id}`;
           if(state.trackMap.has(uid))return;
-
           const track={
             uid,
             source:'netease',
             displayIndex:idx+1,
             keyword:kw,
-
-            songid:songId,
-            title:it.name||'',
+            songid:String(it.id),
+            title:it.title||'',
             artist:it.artist||'',
-            album:'',
-
-            cover:it.pic||null,
-            audioUrl:it.url||null,
+            album:it.album||'',
+            cover:it.cover||null,
+            duration:it.duration||0,
+            audioUrl:null,
             lrc:null,
-            lrcUrl:it.lrc||null,
-
+            lrcUrl:null,
             detailsLoaded:false,
             quality:null,
             qualityLabel:null
@@ -2072,8 +2059,30 @@
           state.searchResults.push(track);
           added++;
         });
-
-      }catch(e){console.error('netease(qijieya meting)',e);}
+      }catch(e){console.error('netease search',e);}
+      if(!added){
+        // Fallback: qijieya meting search (down at last check, may recover)
+        try{
+          const res=await fetch(`https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(kw)}&limit=${encodeURIComponent(requestLimit)}&server=netease`);
+          const json=await res.json();
+          if(Array.isArray(json)){
+            json.forEach((it, idx)=>{
+              const m=String(it.url||'').match(/[?&]id=([^&]+)/);
+              const songId=m?decodeURIComponent(m[1]):'';
+              if(!songId) return;
+              const uid=`netease-${songId}`;
+              if(state.trackMap.has(uid))return;
+              const track={uid,source:'netease',displayIndex:idx+1,keyword:kw,
+                songid:songId,title:it.name||'',artist:it.artist||'',album:'',
+                cover:it.pic||null,audioUrl:null,lrc:null,lrcUrl:it.lrc||null,
+                detailsLoaded:false,quality:null,qualityLabel:null};
+              state.trackMap.set(uid,track);
+              state.searchResults.push(track);
+              added++;
+            });
+          }
+        }catch(e){console.error('netease meting fallback',e);}
+      }
       return added;
     }
 
@@ -2166,7 +2175,7 @@
       try{
         const res=await fetch(url);
         const json=await res.json();
-        const data=Array.isArray(json?.data) ? json.data : [];
+        const data=Array.isArray(json?.data) ? json.data : (Array.isArray(json?.data?.items) ? json.data.items : []);
         if(!data.length) return 0;
 
         data.forEach((it, idx)=>{
