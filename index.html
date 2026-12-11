@@ -424,6 +424,13 @@
       padding-right: 4px;
       margin-top: 4px;
     }
+    /* Fixed rows must not squash when the panel is short; only results scroll */
+    .search-panel-content > *:not(.search-results-mini) {
+      flex: none;
+    }
+    .search-row {
+      min-height: 44px;
+    }
 
     .search-mini-item {
       display: flex;
