@@ -390,6 +390,7 @@
     .source-dot.qq     { background:#4dd0e1; color:#4dd0e1;}
     .source-dot.kuwo   { background:#ba68c8; color:#ba68c8;}
     .source-dot.joox   { background:#65f7c4; color:#65f7c4;}
+    .source-dot.qishui { background:#ff8a5c; color:#ff8a5c;}
 
     .limit-row {
       display: flex;
@@ -591,6 +592,7 @@
     .source-pill.source-qq     { color:#7ee5f0; background:rgba(77,208,225,0.12);}
     .source-pill.source-kuwo   { color:#e2baff; background:rgba(186,104,200,0.12);}
     .source-pill.source-joox   { color:#9dffd9; background:rgba(101,247,196,0.12);}
+    .source-pill.source-qishui { color:#ffb894; background:rgba(255,138,92,0.12);}
 
     .lossless-pill {
       padding:2px 8px;
@@ -1261,7 +1263,7 @@
             <span class="icon">🔍</span>
             <span data-i18n="searchTitle">歌曲搜索</span>
           </div>
-          <span class="chip" data-i18n="searchSubtitle">支持网易云 / QQ / 酷我 / JOOX</span>
+          <span class="chip" data-i18n="searchSubtitle">支持网易云 / QQ / 酷我 / JOOX / 汽水</span>
         </div>
         <div class="search-panel-content">
           <div class="search-row ripple-target">
@@ -1291,6 +1293,11 @@
               <span class="source-dot joox"></span>
               <input type="checkbox" data-source="joox" />
               <span>JOOX</span>
+            </label>
+            <label class="source-chip ripple-target">
+              <span class="source-dot qishui"></span>
+              <input type="checkbox" data-source="qishui" checked />
+              <span>汽水</span>
             </label>
           </div>
 
@@ -1529,7 +1536,7 @@
         shortcutFocusSearch:"聚焦搜索框",
         shortcutCloseModal:"提示：按 Esc 可以关闭弹窗。",
         searchTitle:"歌曲搜索",
-        searchSubtitle:"支持网易云 / QQ / 酷我 / JOOX",
+        searchSubtitle:"支持网易云 / QQ / 酷我 / JOOX / 汽水",
         searchButton:"搜索",
         perSourceCount:"每个源加载",
         perSourceCountTail:"首结果",
@@ -1589,6 +1596,7 @@
         sourceQQ:"QQ音乐",
         sourceKuwo:"酷我",
         sourceJoox:"JOOX",
+        sourceQishui:"汽水音乐",
         modalNewPlaylistTitle:"新建歌单",
         modalNewPlaylistDesc:"给你的歌单取一个可爱的名字吧～",
         modalConfirm:"确定",
@@ -1609,7 +1617,7 @@
         shortcutFocusSearch:"Focus on search box",
         shortcutCloseModal:"Tip: press Esc to close dialogs.",
         searchTitle:"Search",
-        searchSubtitle:"Supports Netease / QQ / Kuwo / JOOX",
+        searchSubtitle:"Supports Netease / QQ / Kuwo / JOOX / Qishui",
         searchButton:"Search",
         perSourceCount:"Per source",
         perSourceCountTail:"results",
@@ -1669,6 +1677,7 @@
         sourceQQ:"QQ Music",
         sourceKuwo:"Kuwo",
         sourceJoox:"JOOX",
+        sourceQishui:"Qishui",
         modalNewPlaylistTitle:"Create Playlist",
         modalNewPlaylistDesc:"Give your playlist a cute name!",
         modalConfirm:"Confirm",
@@ -1678,10 +1687,10 @@
 
     const state = {
       language:'zh',
-      enabledSources:{netease:true, qq:true, kuwo:true, joox:false},
+      enabledSources:{netease:true, qq:true, kuwo:true, joox:false, qishui:true},
       perSourceLimit:10,
-      perSourceCurrentLimit:{netease:10, qq:10, kuwo:10, joox:10},
-      perSourcePage:{netease:1, qq:1, kuwo:1, joox:1},
+      perSourceCurrentLimit:{netease:10, qq:10, kuwo:10, joox:10, qishui:10},
+      perSourcePage:{netease:1, qq:1, kuwo:1, joox:1, qishui:1},
 
       searchKeyword:'',
       searchResults:[],
@@ -1720,11 +1729,11 @@
     }
 
     function getInterleavedSearchList(){
-      const grouped={netease:[],qq:[],kuwo:[],joox:[]};
+      const grouped={netease:[],qq:[],kuwo:[],joox:[],qishui:[]};
       state.searchResults.forEach(t=>{if(grouped[t.source])grouped[t.source].push(t);});
       Object.keys(grouped).forEach(k=>grouped[k].sort((a,b)=>(a.displayIndex||0)-(b.displayIndex||0)));
-      const order=['netease','qq','kuwo','joox'];
-      const idx={netease:0,qq:0,kuwo:0,joox:0};
+      const order=['netease','qq','kuwo','joox','qishui'];
+      const idx={netease:0,qq:0,kuwo:0,joox:0,qishui:0};
       const out=[];
       let added=true;
       while(added){
@@ -2273,6 +2282,7 @@
         if(s==='qq')tasks.push(searchQQ(kw,limit));
         if(s==='kuwo')tasks.push(searchKuwo(kw,limit));
         if(s==='joox')tasks.push(searchJoox(kw,limit));
+        if(s==='qishui')tasks.push(searchQishui(kw,limit));
       }
       let added=0;
       try{
@@ -2544,12 +2554,62 @@
       }
     }
 
+    // 汽水搜索：同源后端 /api/qishui（签名取流在服务端完成）
+    async function searchQishui(kw, limit){
+      const url=`/api/qishui/search?q=${encodeURIComponent(kw)}&limit=${encodeURIComponent(limit)}`;
+      let added=0;
+      try{
+        const res=await fetch(url);
+        const j=await res.json();
+        const list=Array.isArray(j?.results)?j.results:[];
+        list.forEach((it,idx)=>{
+          if(!it.id) return;
+          const uid=`qishui-${it.id}`;
+          if(state.trackMap.has(uid)) return;
+          const track={
+            uid, source:'qishui', displayIndex:idx+1, keyword:kw,
+            qishuiId:String(it.id), songid:String(it.id),
+            title:it.title||'', artist:it.artist||'', album:it.album||'',
+            cover:it.cover||null, duration:it.duration||0,
+            audioUrl:null, lrc:null, lrcUrl:null, detailsLoaded:false,
+            quality:null, qualityLabel:null, pay:it.isVip?'VIP':null
+          };
+          state.trackMap.set(uid,track);
+          state.searchResults.push(track);
+          added++;
+        });
+      }catch(e){
+        console.error('qishui search',e);
+      }
+      return added;
+    }
+
+    async function fetchQishuiDetails(track){
+      const id=track.qishuiId||track.songid;
+      const res=await fetch(`/api/qishui/track?id=${encodeURIComponent(id)}`);
+      const d=await res.json();
+      if(!d || d.error) throw new Error('qishui detail failed: '+(d?.error||res.status));
+      track.audioUrl=d.stream||track.audioUrl;
+      track.lrc=d.lrc||track.lrc||null;
+      track.lrcUrl=null;
+      track.detailsLoaded=true;
+      if(d.preview){
+        track.quality='preview'; track.qualityLabel='试听';
+      }else if(/lossless|flac|hi-?res/i.test(d.quality||'') || /flac/i.test(d.format||'')){
+        track.quality='lossless'; track.qualityLabel='LOSSLESS';
+      }else if(d.bitrate){
+        const k=d.bitrate>1000?Math.round(d.bitrate/1000):d.bitrate;
+        track.quality=k+'k'; track.qualityLabel=k+'K';
+      }
+    }
+
     async function ensureTrackDetails(track){
       if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl)) return;
       dom.playerStatus.textContent=t('playerStatusLoading');
       if(track.source==='netease') await fetchNeteaseDetails(track);
       else if(track.source==='kuwo') await fetchKuwoDetails(track);
       else if(track.source==='joox') await fetchJooxDetails(track);
+      else if(track.source==='qishui') await fetchQishuiDetails(track);
       else await fetchQQDetails(track);
     }
 
@@ -2649,7 +2709,7 @@
         const sk=track.source;
         const key=sk==='netease'?'sourceNetease':
                   sk==='qq'?'sourceQQ':
-                  sk==='joox'?'sourceJoox':'sourceKuwo';
+                  sk==='joox'?'sourceJoox':sk==='qishui'?'sourceQishui':'sourceKuwo';
         dom.trackSourcePill.style.display='inline-flex';
         dom.trackSourcePill.className='source-pill source-'+sk;
         dom.trackSourcePill.innerHTML='';
@@ -2873,7 +2933,7 @@
         dot.className='source-dot '+track.source;
         const key=track.source==='netease'?'sourceNetease':
                  track.source==='qq'?'sourceQQ':
-                 track.source==='joox'?'sourceJoox':'sourceKuwo';
+                 track.source==='joox'?'sourceJoox':track.source==='qishui'?'sourceQishui':'sourceKuwo';
         const txt=document.createElement('span');
         txt.textContent=t(key);
         src.appendChild(dot);src.appendChild(txt);
@@ -2945,7 +3005,7 @@
         const dot=document.createElement('span'); dot.className='source-dot '+track.source;
         const key=track.source==='netease'?'sourceNetease':
                  track.source==='qq'?'sourceQQ':
-                 track.source==='joox'?'sourceJoox':'sourceKuwo';
+                 track.source==='joox'?'sourceJoox':track.source==='qishui'?'sourceQishui':'sourceKuwo';
         const txt=document.createElement('span'); txt.textContent=t(key);
         sSpan.appendChild(dot);sSpan.appendChild(txt);
         sub.appendChild(aSpan);sub.appendChild(sSpan);
