@@ -2637,6 +2637,70 @@
       }
     }
 
+    // Lyrics fallback: borrow from another source's same title+artist track
+    function normName(s){
+      return String(s||'').toLowerCase()
+        .replace(/\(.*?\)|（.*?）|\[.*?\]/g,'')
+        .replace(/[^a-z0-9\u4e00-\u9fff]+/g,' ')
+        .trim();
+    }
+    function namesMatch(a,b){
+      const x=normName(a), y=normName(b);
+      return !!(x && y && (x===y || x.includes(y) || y.includes(x)));
+    }
+    async function borrowLyrics(track){
+      if(track._lyricBorrowTried) return null;
+      track._lyricBorrowTried=true;
+      const kw=`${track.title} ${track.artist}`.trim();
+      const hasTs=t=>!!(t && /\[\d+:\d+/.test(t));
+      // 1) tracks already in memory
+      for(const t of state.trackMap.values()){
+        if(t!==track && hasTs(t.lrc) && namesMatch(t.title,track.title) && namesMatch(t.artist,track.artist)){
+          return t.lrc;
+        }
+      }
+      // 2) NetEase via meting search -> lrc
+      try{
+        const res=await fetch(`https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(kw)}&limit=5&server=netease`);
+        const list=await res.json();
+        if(Array.isArray(list)){
+          for(const it of list){
+            if(!namesMatch(it.name,track.title)) continue;
+            const m=String(it.url||'').match(/[?&]id=([^&]+)/);
+            if(!m) continue;
+            const lr=await fetch(`https://api.qijieya.cn/meting/?server=netease&type=lrc&id=${encodeURIComponent(decodeURIComponent(m[1]))}`);
+            const txt=await lr.text();
+            if(hasTs(txt)) return txt;
+          }
+        }
+      }catch(e){}
+      // 3) Kuwo via oiapi
+      try{
+        const res=await fetch(`https://oiapi.net/api/Kuwo?msg=${encodeURIComponent(kw)}&page=1&limit=5`);
+        const j=await res.json();
+        const items=Array.isArray(j?.data)?j.data:(j?.data?.items||[]);
+        const idx=items.findIndex(it=>namesMatch(it.song,track.title)&&namesMatch(it.singer,track.artist));
+        if(idx>=0){
+          const dres=await fetch(`https://oiapi.net/api/Kuwo?msg=${encodeURIComponent(kw)}&n=${idx+1}&br=5`);
+          const dj=await dres.json();
+          const lrc=dj?.data?.lyric||dj?.data?.lrc||dj?.data?.lyrics;
+          if(hasTs(lrc)) return lrc;
+        }
+      }catch(e){}
+      // 4) Qishui via station backend
+      try{
+        const res=await fetch(`/api/qishui/search?q=${encodeURIComponent(kw)}&limit=5`);
+        const j=await res.json();
+        const hit=(j?.results||[]).find(it=>namesMatch(it.title,track.title)&&namesMatch(it.artist,track.artist));
+        if(hit){
+          const tres=await fetch(`/api/qishui/track?id=${encodeURIComponent(hit.id)}`);
+          const td=await tres.json();
+          if(hasTs(td?.lrc)) return td.lrc;
+        }
+      }catch(e){}
+      return null;
+    }
+
     async function ensureTrackDetails(track){
       if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl)) return;
       dom.playerStatus.textContent=t('playerStatusLoading');
@@ -2784,6 +2848,15 @@
         applyUI();
         state.lyricLines = track.lrc ? parseLRC(track.lrc) : [];
         renderLyrics();
+        if(!track.lrc){
+          borrowLyrics(track).then(lrc=>{
+            if(lrc && state.currentTrack===track){
+              track.lrc=lrc;
+              state.lyricLines=parseLRC(lrc);
+              renderLyrics();
+            }
+          }).catch(()=>{});
+        }
         if(!track.audioUrl){showToast(t('toastPlayError'));dom.playerStatus.textContent=t('playerStatusIdle');return;}
         dom.audio.src=track.audioUrl;
         await dom.audio.play();
