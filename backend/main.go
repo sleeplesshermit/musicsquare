@@ -56,6 +56,19 @@ func songJSON(s model.Song) map[string]any {
 	}
 }
 
+// resolveInfo caps Qishui at 320k AAC (Safari cannot play FLAC-in-MP4):
+// try high (320k) -> higher (128k) -> standard (64k), then best-available
+// as a last resort (e.g. preview-only tracks).
+func resolveInfo(id string) (*soda.DownloadInfo, error) {
+	song := trackSong(id)
+	for _, q := range []string{"high", "higher", "standard"} {
+		if info, err := client.GetDownloadInfoWithQuality(song, q); err == nil && info != nil {
+			return info, nil
+		}
+	}
+	return client.GetDownloadInfo(song)
+}
+
 func handleSearch(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if q == "" {
@@ -93,7 +106,7 @@ func handleTrack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	song := trackSong(id)
-	info, err := client.GetDownloadInfo(song)
+	info, err := resolveInfo(id)
 	if err != nil {
 		writeJSON(w, 502, map[string]any{"error": err.Error()})
 		return
@@ -115,7 +128,7 @@ func fetchAudio(id string) (string, *soda.DownloadInfo, error) {
 	mu.Lock()
 	defer mu.Unlock()
 
-	info, err := client.GetDownloadInfo(trackSong(id))
+	info, err := resolveInfo(id)
 	if err != nil {
 		return "", nil, err
 	}
@@ -308,7 +321,7 @@ func runTest(keyword string) {
 		log.Fatal("no results")
 	}
 	id := songs[0].ID
-	info, err := client.GetDownloadInfo(trackSong(id))
+	info, err := resolveInfo(id)
 	if err != nil {
 		log.Fatal("download info: ", err)
 	}

@@ -2313,7 +2313,7 @@
     async function fetchNeteaseDetails(track){
       if(track.songid){
         if(!track.audioUrl){
-          track.audioUrl=`https://api.qijieya.cn/meting/?server=netease&type=url&id=${encodeURIComponent(track.songid)}`;
+          track.audioUrl=`https://api.qijieya.cn/meting/?server=netease&type=url&br=320&id=${encodeURIComponent(track.songid)}`;
         }
         if(!track.lrcUrl){
           track.lrcUrl=`https://api.qijieya.cn/meting/?server=netease&type=lrc&id=${encodeURIComponent(track.songid)}`;
@@ -2373,16 +2373,15 @@
 
     // 选择一个“最好”的播放链接（你也可以按需改优先级）
     function pickBestPlayUrl(d) {
-        // lossless
-        if (d.song_play_url_sq) return { url: d.song_play_url_sq, tag: 'lossless', label: 'LOSSLESS', text: `SQ ${d.kbps_sq || ''}`.trim() };
+        // Cap at 320k (Safari cannot play FLAC): HQ first, lossless last resort.
+        const kbpsLabel = (kbps, fallback) => kbps ? `${kbps}K` : fallback;
+        if (d.song_play_url_hq) return { url: d.song_play_url_hq, tag: '320k', label: kbpsLabel(d.kbps_hq, '320K'), text: `HQ ${d.kbps_hq || ''}`.trim() };
+        if (d.song_play_url_standard) return { url: d.song_play_url_standard, tag: 'standard', label: kbpsLabel(d.kbps_standard, 'STD'), text: `STD ${d.kbps_standard || ''}`.trim() };
+        if (d.song_play_url_fq) return { url: d.song_play_url_fq, tag: 'low', label: kbpsLabel(d.kbps_fq, 'LOW'), text: `FQ ${d.kbps_fq || ''}`.trim() };
+
+        // lossless only when nothing <=320k exists
         if (d.song_play_url_pq) return { url: d.song_play_url_pq, tag: 'lossless', label: 'LOSSLESS', text: `PQ ${d.kbps_pq || ''}`.trim() };
-
-        // other variants
-        if (d.song_play_url_accom) return { url: d.song_play_url_accom, tag: 'hq', label: 'HQ', text: `ACCOM ${d.kbps_accom || ''}`.trim() };
-        if (d.song_play_url_hq) return { url: d.song_play_url_hq, tag: 'hq', label: 'HQ', text: `HQ ${d.kbps_hq || ''}`.trim() };
-
-        if (d.song_play_url_standard) return { url: d.song_play_url_standard, tag: 'standard', label: 'STD', text: `STD ${d.kbps_standard || ''}`.trim() };
-        if (d.song_play_url_fq) return { url: d.song_play_url_fq, tag: 'low', label: 'LOW', text: `FQ ${d.kbps_fq || ''}`.trim() };
+        if (d.song_play_url_sq) return { url: d.song_play_url_sq, tag: 'lossless', label: 'LOSSLESS', text: `SQ ${d.kbps_sq || ''}`.trim() };
 
         // fallback
         if (d.song_play_url) return { url: d.song_play_url, tag: null, label: null, text: null };
@@ -2425,7 +2424,7 @@
         track.qualityLabel = best.label;
         }
 
-        if (track.audioUrl) {
+        if (track.audioUrl && !best.tag) {
         const q = inferQualityFromUrl(track.audioUrl);
         if (q && q.label) {
             track.quality = q.tag;
@@ -2442,12 +2441,17 @@
 
     async function fetchKuwoDetails(track){
       const n=track.displayIndex || 1;
-      const api=`https://oiapi.net/api/Kuwo?msg=${encodeURIComponent(track.keyword)}&n=${encodeURIComponent(n)}&br=1`;
-      const res=await fetch(api);
-      const j=await res.json();
-      if(!j || !j.data || Array.isArray(j.data)) throw new Error('kuwo OIAPI detail failed');
-
-      const d=j.data;
+      // Cap at 320k: oiapi br=5 -> mp3 320k; br=2 ogg 192k, br=1 lossless (last resorts)
+      let d=null;
+      for(const br of [5,2,1]){
+        try{
+          const api=`https://oiapi.net/api/Kuwo?msg=${encodeURIComponent(track.keyword)}&n=${encodeURIComponent(n)}&br=${br}`;
+          const res=await fetch(api);
+          const j=await res.json();
+          if(j && j.data && !Array.isArray(j.data) && j.data.url){ d=j.data; break; }
+        }catch(e){ /* try next tier */ }
+      }
+      if(!d) throw new Error('kuwo OIAPI detail failed');
       Object.assign(track,{
         title:d.song || track.title,
         artist:d.singer || track.artist,
@@ -2460,11 +2464,13 @@
         detailsLoaded:true
       });
 
-      // OIAPI br=1 请求无损；优先根据接口返回的 level / format 判断，URL 后缀作为兜底
       const qualityText=`${d.level||''} ${d.format||''}`.toLowerCase();
       if(/lossless|无损|flac|wav|ape|alac|aiff|zp|sq/.test(qualityText)){
         track.quality='lossless';
         track.qualityLabel='LOSSLESS';
+      }else if(d.bitrate){
+        track.quality=d.bitrate+'k';
+        track.qualityLabel=d.bitrate+'K';
       }else if(track.audioUrl){
         const q=inferQualityFromUrl(track.audioUrl);
         track.quality=q.tag;
@@ -2515,7 +2521,7 @@
       }
 
       async function pickJooxPlayUrl(links){
-        const order=['Atmos全景声','无损FLAC','Hi-Res无损','母带无损','OGG 320','MP3 320','AAC 192','OGG 192','MP3 128','AAC 96','AAC 48'];
+        const order=['MP3 320','AAC 192','MP3 128','AAC 96','AAC 48','OGG 320','OGG 192','无损FLAC','Hi-Res无损','母带无损','Atmos全景声'];
         for(const name of order){
           const u=links[name];
           if(!u)continue;
