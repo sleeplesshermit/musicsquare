@@ -2,9 +2,17 @@
 <html lang="zh">
 <head>
   <meta charset="UTF-8" />
-  <title>皮卡丘的音乐站 - Pikachu Music</title>
+  <title>Jerry's Music Station</title>
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#12060a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Jerry's Music Station" />
   <!-- 圆润可爱字体 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -108,32 +116,25 @@
       gap: 10px;
     }
 
-    .pikachu-box {
+    .logo-box {
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      padding: 4px;
-      background:
-        radial-gradient(circle at 30% 0, rgba(255,255,255,0.65), rgba(255,230,140,1)),
-        radial-gradient(circle at 70% 100%, rgba(255,150,200,0.9), rgba(255,220,130,0.9));
+      padding: 2px;
+      background: radial-gradient(circle at 50% 40%, rgba(128,0,32,0.55), rgba(18,6,10,1));
       box-shadow:
-        0 0 18px rgba(255,215,130,1),
+        0 0 18px rgba(201,24,74,0.75),
         0 14px 28px rgba(0,0,0,0.95);
-      border: 2px solid rgba(255,238,190,1);
+      border: 2px solid rgba(214,40,84,0.85);
       display: flex;
       align-items: center;
       justify-content: center;
-      animation: pika-float 2.4s ease-in-out infinite;
     }
-    .pikachu-img {
+    .logo-img {
       width: 100%;
       height: 100%;
       border-radius: 50%;
       object-fit: cover;
-    }
-    @keyframes pika-float {
-      0%,100% { transform: translateY(0); }
-      50%     { transform: translateY(-5px); }
     }
 
     .title-text h1 {
@@ -689,8 +690,8 @@
 
     /* 歌词区域 */
     .lyrics-container {
-      flex: 1;
-      min-height: 0;
+      flex: 1 1 auto;
+      min-height: 228px;
       margin-top: 6px;
       padding: 10px 18px 8px;
       border-radius: 16px;
@@ -774,6 +775,7 @@
     .lyrics-line {
       font-family: "Baloo 2","Nunito",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
       font-size:17px;
+      line-height:1.5;
       color:rgba(196,199,235,0.78);
       margin:4px 0;
       opacity:0.52;
@@ -1196,7 +1198,7 @@
     @media (max-width:1080px){
       .layout{
         grid-template-columns:1.1fr 1.2fr;
-        grid-template-rows:minmax(260px,0.9fr) minmax(260px,1.1fr);
+        grid-template-rows:minmax(0,1.15fr) minmax(0,0.85fr);
         grid-template-areas:
           "player player"
           "search playlist";
@@ -1217,7 +1219,7 @@
       }
       .layout{
         grid-template-columns:1fr;
-        grid-template-rows:auto auto auto;
+        grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);
         grid-template-areas:
           "player"
           "search"
@@ -1232,13 +1234,11 @@
   <div class="app">
     <header class="ripple-target">
       <div class="logo-area">
-        <div class="pikachu-box ripple-target">
-          <!-- 请放一张你喜欢的 pikachu.gif 到同目录 -->
-          <img src="pikachu.gif" alt="Pikachu" class="pikachu-img">
+        <div class="logo-box ripple-target">
+          <img src="logo-burgundy.png" alt="Jerry's Music Station" class="logo-img">
         </div>
         <div class="title-text">
-          <h1 data-i18n="appTitle">皮卡丘的音乐站</h1>
-          <p data-i18n="authorLabel">作者：Zhenchao Jin + GPT 5.1</p>
+          <h1 data-i18n="appTitle">Jerry's Music Station</h1>
         </div>
       </div>
       <div class="header-controls">
@@ -1467,7 +1467,7 @@
         <button id="shortcut-close" class="modal-close-btn">×</button>
       </div>
       <p class="modal-desc" data-i18n="shortcutPanelDesc">
-        使用键盘可以更加方便地控制皮卡丘的音乐站：
+        使用键盘可以更加方便地控制 Jerry's Music Station：
       </p>
       <div class="shortcut-grid">
         <div class="shortcut-card">
@@ -1515,11 +1515,10 @@
   (function(){
     const translations = {
       zh: {
-        appTitle:"皮卡丘的音乐站",
-        authorLabel:"作者：Zhenchao Jin + GPT 5.1",
+        appTitle:"Jerry's Music Station",
         shortcutHint:"快捷键：Space 播放/暂停 · ←/→ 跳转 · ↑/↓ 音量 · N/P 切歌 · F 收藏 · L 切换歌词效果",
         shortcutPanelTitle:"快捷键说明",
-        shortcutPanelDesc:"使用键盘可以更加方便地控制皮卡丘的音乐站：",
+        shortcutPanelDesc:"使用键盘可以更加方便地控制 Jerry's Music Station：",
         shortcutPlayPause:"播放 / 暂停",
         shortcutSeek:"快退 / 快进 5 秒",
         shortcutVolume:"音量加 / 减",
@@ -1596,11 +1595,10 @@
         modalCancel:"取消"
       },
       en: {
-        appTitle:"Pikachu Music Station",
-        authorLabel:"Author: Zhenchao Jin + GPT 5.1",
+        appTitle:"Jerry's Music Station",
         shortcutHint:"Shortcuts: Space Play/Pause · ←/→ Seek · ↑/↓ Volume · N/P Track · F Fav · L Lyrics FX",
         shortcutPanelTitle:"Keyboard Shortcuts",
-        shortcutPanelDesc:"Control Pikachu Music Station more easily with your keyboard:",
+        shortcutPanelDesc:"Control Jerry's Music Station more easily with your keyboard:",
         shortcutPlayPause:"Play / Pause",
         shortcutSeek:"Seek backward / forward 5s",
         shortcutVolume:"Volume up / down",
