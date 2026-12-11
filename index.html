@@ -2849,13 +2849,22 @@
         state.lyricLines = track.lrc ? parseLRC(track.lrc) : [];
         renderLyrics();
         if(!track.lrc){
-          borrowLyrics(track).then(lrc=>{
-            if(lrc && state.currentTrack===track){
+          // Borrow lyrics BEFORE playback so track + lyrics start together.
+          // Bounded wait: if borrowing takes >4s, play anyway and attach when ready.
+          const borrowP=borrowLyrics(track).then(lrc=>{
+            if(lrc){
               track.lrc=lrc;
-              state.lyricLines=parseLRC(lrc);
-              renderLyrics();
+              if(state.currentTrack===track){
+                state.lyricLines=parseLRC(lrc);
+                renderLyrics();
+              }
             }
-          }).catch(()=>{});
+            return lrc;
+          }).catch(()=>null);
+          const prevStatus=dom.playerStatus.textContent;
+          dom.playerStatus.textContent = state.lang==='en' ? 'Fetching lyrics…' : '正在借歌词…';
+          await Promise.race([borrowP, new Promise(r=>setTimeout(r,4000))]);
+          dom.playerStatus.textContent=prevStatus;
         }
         if(!track.audioUrl){showToast(t('toastPlayError'));dom.playerStatus.textContent=t('playerStatusIdle');return;}
         dom.audio.src=track.audioUrl;
