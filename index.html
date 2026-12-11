@@ -1540,6 +1540,15 @@
 
   <div id="toast"></div>
 
+    <div id="lyrics-overlay" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(2,3,10,0.72);backdrop-filter:blur(4px);">
+      <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:82vh;display:flex;flex-direction:column;background:#0d1128;border:1px solid rgba(255,255,255,0.16);border-radius:18px;padding:16px 18px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+          <div id="lyrics-overlay-title" style="font-weight:600;color:var(--text-main);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <button id="lyrics-overlay-close" class="chip ripple-target" style="cursor:pointer;font:inherit;flex:none;">✕</button>
+        </div>
+        <pre id="lyrics-overlay-text" style="margin:0;overflow-y:auto;white-space:pre-wrap;word-break:break-word;font:inherit;line-height:1.7;color:var(--text-main);"></pre>
+      </div>
+    </div>
   <script>
   (function(){
     const translations = {
@@ -3642,9 +3651,6 @@
       dom.audio.volume=parseFloat(dom.volumeSlider.value);
     }
 
-    document.addEventListener('DOMContentLoaded',init);
-  })();
-
     document.getElementById('lyrics-btn')?.addEventListener('click', showLyricsOverlay);
     document.getElementById('lyrics-overlay-close')?.addEventListener('click', ()=>{
       document.getElementById('lyrics-overlay').style.display='none';
@@ -3652,16 +3658,10 @@
     document.getElementById('lyrics-overlay')?.addEventListener('click', (e)=>{
       if(e.target.id==='lyrics-overlay') e.target.style.display='none';
     });
+    document.addEventListener('DOMContentLoaded',init);
+  })();
+
   </script>
 
-    <div id="lyrics-overlay" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(2,3,10,0.72);backdrop-filter:blur(4px);">
-      <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);max-height:82vh;display:flex;flex-direction:column;background:#0d1128;border:1px solid rgba(255,255,255,0.16);border-radius:18px;padding:16px 18px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-          <div id="lyrics-overlay-title" style="font-weight:600;color:var(--text-main);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-          <button id="lyrics-overlay-close" class="chip ripple-target" style="cursor:pointer;font:inherit;flex:none;">✕</button>
-        </div>
-        <pre id="lyrics-overlay-text" style="margin:0;overflow-y:auto;white-space:pre-wrap;word-break:break-word;font:inherit;line-height:1.7;color:var(--text-main);"></pre>
-      </div>
-    </div>
 </body>
 </html>
