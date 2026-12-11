@@ -1351,7 +1351,8 @@
             <span data-i18n="playerTitle">正在播放</span>
           </div>
           <span style="display:flex;align-items:center;gap:8px;">
-            <button id="lyrics-btn" class="chip ripple-target" style="cursor:pointer;font-family:inherit;">歌词 Lyrics</button>
+            <button id="lyrics-btn-orig" class="chip ripple-target" style="cursor:pointer;font-family:inherit;">歌词原文</button>
+            <button id="lyrics-btn-bi" class="chip ripple-target" style="cursor:pointer;font-family:inherit;">歌词双语</button>
             <span class="chip" data-i18n="playerSubtitle">歌词动态高亮 · 炫酷霓虹</span>
           </span>
         </div>
@@ -2750,13 +2751,9 @@
         return ok;
       }
     }
-    function showLyricsOverlay(){
-      const track=state.currentTrack;
-      const text=lyricsPlainText(track);
-      if(!text){
-        showToast(state.lang==='en' ? 'No lyrics for this track yet' : '暂无歌词');
-        return;
-      }
+    function presentLyrics(track, rawLrc){
+      const text=lyricsPlainText({...track, lrc:rawLrc});
+      if(!text) return false;
       document.getElementById('lyrics-overlay-title').textContent=
         (track.title||'')+(track.artist?' - '+track.artist:'');
       document.getElementById('lyrics-overlay-text').textContent=text;
@@ -2766,6 +2763,55 @@
           ? (state.lang==='en' ? 'Lyrics copied to clipboard' : '歌词已复制到剪贴板')
           : (state.lang==='en' ? 'Copy failed - long-press to copy' : '复制失败，可长按复制'));
       });
+      return true;
+    }
+    function showLyricsOverlay(){
+      const track=state.currentTrack;
+      if(!track || !presentLyrics(track, track.lrc)){
+        showToast(state.lang==='en' ? 'No lyrics for this track yet' : '暂无歌词');
+      }
+    }
+    async function fetchBilingualLrc(track){
+      if(track._lrcBilingual) return track._lrcBilingual;
+      const tryUrl=async(u)=>{
+        try{
+          const res=await fetch(u);
+          const j=await res.json();
+          return (j && /\[\d+:\d+/.test(j.lrc||'')) ? j.lrc : '';
+        }catch(e){ return ''; }
+      };
+      let lrc='';
+      if(track.source==='qq' && track.songMid){
+        lrc=await tryUrl(`/api/lyric/bilingual?source=qq&mid=${encodeURIComponent(track.songMid)}`);
+      }else if(track.source==='netease' && track.songid){
+        lrc=await tryUrl(`/api/lyric/bilingual?source=netease&id=${encodeURIComponent(track.songid)}`);
+      }
+      if(!lrc){
+        // Find the same song on QQ via tang search, then bilingual by mid
+        try{
+          const kw=`${track.title} ${track.artist}`.trim();
+          const res=await fetch(`https://tang.api.s01s.cn/music_open_api.php?msg=${encodeURIComponent(kw)}&type=json`);
+          const list=await res.json();
+          if(Array.isArray(list)){
+            const hit=list.find(it=>it.song_mid&&namesMatch(it.song_title,track.title)&&namesMatch(it.singer_name,track.artist));
+            if(hit) lrc=await tryUrl(`/api/lyric/bilingual?source=qq&mid=${encodeURIComponent(hit.song_mid)}`);
+          }
+        }catch(e){}
+      }
+      if(lrc) track._lrcBilingual=lrc;
+      return lrc;
+    }
+    async function showBilingualOverlay(){
+      const track=state.currentTrack;
+      if(!track){
+        showToast(state.lang==='en' ? 'No track playing' : '暂无播放歌曲');
+        return;
+      }
+      showToast(state.lang==='en' ? 'Fetching bilingual lyrics…' : '正在获取双语歌词…');
+      const lrc=await fetchBilingualLrc(track);
+      if(!lrc || !presentLyrics(track, lrc)){
+        showToast(state.lang==='en' ? 'No bilingual lyrics found' : '未找到双语歌词');
+      }
     }
 
     async function ensureTrackDetails(track){
@@ -3651,7 +3697,8 @@
       dom.audio.volume=parseFloat(dom.volumeSlider.value);
     }
 
-    document.getElementById('lyrics-btn')?.addEventListener('click', showLyricsOverlay);
+    document.getElementById('lyrics-btn-orig')?.addEventListener('click', showLyricsOverlay);
+    document.getElementById('lyrics-btn-bi')?.addEventListener('click', showBilingualOverlay);
     document.getElementById('lyrics-overlay-close')?.addEventListener('click', ()=>{
       document.getElementById('lyrics-overlay').style.display='none';
     });

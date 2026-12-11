@@ -33,6 +33,7 @@ import (
 	"github.com/guohuiyuan/music-lib/migu"
 	"github.com/guohuiyuan/music-lib/model"
 	"github.com/guohuiyuan/music-lib/netease"
+	"github.com/guohuiyuan/music-lib/qq"
 	"github.com/guohuiyuan/music-lib/soda"
 )
 
@@ -308,6 +309,7 @@ func main() {
 	mux.HandleFunc("/api/qishui/stream", handleStream)
 	mux.HandleFunc("/api/netease/search", handleNeteaseSearch)
 	mux.HandleFunc("/api/lyric/borrow", handleLyricBorrow)
+	mux.HandleFunc("/api/lyric/bilingual", handleLyricBilingual)
 	port := envOr("PORT", "18095")
 	log.Printf("qishui-api listening on :%s (signer=%s)", port, signerURL)
 	srv := &http.Server{Addr: ":" + port, Handler: mux,
@@ -479,4 +481,39 @@ func handleLyricBorrow(w http.ResponseWriter, r *http.Request) {
 	}
 	borrowCache.Store(key, found.lrc)
 	writeJSON(w, 200, map[string]any{"lrc": found.lrc, "source": found.source})
+}
+
+// Bilingual (orig+trans interleaved verbatim LRC) by platform ID.
+// QQ: ?source=qq&mid=<songmid>; NetEase: ?source=netease&id=<songid>.
+func handleLyricBilingual(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	var song *model.Song
+	var get func(*model.Song) (string, error)
+	switch q.Get("source") {
+	case "qq":
+		mid := strings.TrimSpace(q.Get("mid"))
+		if mid == "" {
+			writeJSON(w, 400, map[string]any{"error": "mid required"})
+			return
+		}
+		song = &model.Song{Source: "qq", ID: mid}
+		get = qq.GetLyrics
+	case "netease":
+		id := strings.TrimSpace(q.Get("id"))
+		if id == "" {
+			writeJSON(w, 400, map[string]any{"error": "id required"})
+			return
+		}
+		song = &model.Song{Source: "netease", ID: id}
+		get = netease.GetLyrics
+	default:
+		writeJSON(w, 400, map[string]any{"error": "source must be qq or netease"})
+		return
+	}
+	lrc, err := get(song)
+	if err != nil {
+		writeJSON(w, 200, map[string]any{"lrc": "", "error": err.Error()})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"lrc": lrc})
 }
