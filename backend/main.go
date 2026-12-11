@@ -26,6 +26,11 @@ import (
 	"sync"
 	"time"
 
+	"regexp"
+
+	"github.com/guohuiyuan/music-lib/kugou"
+	"github.com/guohuiyuan/music-lib/kuwo"
+	"github.com/guohuiyuan/music-lib/migu"
 	"github.com/guohuiyuan/music-lib/model"
 	"github.com/guohuiyuan/music-lib/netease"
 	"github.com/guohuiyuan/music-lib/soda"
@@ -302,6 +307,7 @@ func main() {
 	mux.HandleFunc("/api/qishui/track", handleTrack)
 	mux.HandleFunc("/api/qishui/stream", handleStream)
 	mux.HandleFunc("/api/netease/search", handleNeteaseSearch)
+	mux.HandleFunc("/api/lyric/borrow", handleLyricBorrow)
 	port := envOr("PORT", "18095")
 	log.Printf("qishui-api listening on :%s (signer=%s)", port, signerURL)
 	srv := &http.Server{Addr: ":" + port, Handler: mux,
@@ -388,4 +394,89 @@ func runTest(keyword string) {
 	fmt.Println("audio cached at", path)
 	lrc, err := client.GetLyrics(trackSong(id))
 	fmt.Printf("lyrics: %d chars, err=%v\n", len(lrc), err)
+}
+
+// ---- Cross-source lyrics borrowing (go-music-dl style) ----
+// Searches Kugou/Kuwo/Migu for the same title+artist and returns that
+// platform's synced lyrics. These three search+lyric paths work from
+// Tokyo's IP; NetEase/QQ search do not.
+
+var (
+	borrowCache   sync.Map // "title|artist" -> string (lrc, "" = miss)
+	bracketRe     = regexp.MustCompile(`\(.*?\)|（.*?）|\[.*?\]`)
+	nonNameRe     = regexp.MustCompile(`[^a-z0-9\x{4e00}-\x{9fff}]+`)
+	lrcTimestampRe = regexp.MustCompile(`\[\d+:\d+`)
+)
+
+func normName(s string) string {
+	s = strings.ToLower(s)
+	s = bracketRe.ReplaceAllString(s, "")
+	s = nonNameRe.ReplaceAllString(s, " ")
+	return strings.TrimSpace(s)
+}
+
+func namesMatch(a, b string) bool {
+	x, y := normName(a), normName(b)
+	return x != "" && y != "" && (x == y || strings.Contains(x, y) || strings.Contains(y, x))
+}
+
+func borrowFrom(search func(string) ([]model.Song, error),
+	lyric func(*model.Song) (string, error), title, artist string) string {
+	songs, err := search(title + " " + artist)
+	if err != nil {
+		return ""
+	}
+	for i := range songs {
+		s := &songs[i]
+		if !namesMatch(s.Name, title) || !namesMatch(s.Artist, artist) {
+			continue
+		}
+		lrc, err := lyric(s)
+		if err == nil && lrcTimestampRe.MatchString(lrc) {
+			return lrc
+		}
+	}
+	return ""
+}
+
+func handleLyricBorrow(w http.ResponseWriter, r *http.Request) {
+	title := strings.TrimSpace(r.URL.Query().Get("title"))
+	artist := strings.TrimSpace(r.URL.Query().Get("artist"))
+	if title == "" {
+		writeJSON(w, 400, map[string]any{"error": "title required"})
+		return
+	}
+	key := normName(title) + "|" + normName(artist)
+	if v, ok := borrowCache.Load(key); ok {
+		writeJSON(w, 200, map[string]any{"lrc": v.(string)})
+		return
+	}
+	type result struct{ lrc, source string }
+	ch := make(chan result, 3)
+	providers := []struct {
+		name   string
+		search func(string) ([]model.Song, error)
+		lyric  func(*model.Song) (string, error)
+	}{
+		{"kugou", kugou.Search, kugou.GetLyrics},
+		{"kuwo", kuwo.Search, kuwo.GetLyrics},
+		{"migu", migu.Search, migu.GetLyrics},
+	}
+	for _, p := range providers {
+		go func() { ch <- result{borrowFrom(p.search, p.lyric, title, artist), p.name} }()
+	}
+	found := result{}
+	deadline := time.After(8 * time.Second)
+	for i := 0; i < len(providers) && found.lrc == ""; i++ {
+		select {
+		case res := <-ch:
+			if res.lrc != "" {
+				found = res
+			}
+		case <-deadline:
+			i = len(providers)
+		}
+	}
+	borrowCache.Store(key, found.lrc)
+	writeJSON(w, 200, map[string]any{"lrc": found.lrc, "source": found.source})
 }

@@ -2670,7 +2670,14 @@
           if(hit) return hit.syncedLyrics;
         }
       }catch(e){}
-      // 3) NetEase via meting search -> lrc
+      // 3) Station backend: Kugou/Kuwo/Migu via music-lib (go-music-dl sources)
+      try{
+        const u=`/api/lyric/borrow?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist)}`;
+        const res=await fetch(u);
+        const j=await res.json();
+        if(hasTs(j?.lrc)) return j.lrc;
+      }catch(e){}
+      // 4) NetEase via meting search -> lrc
       try{
         const res=await fetch(`https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(kw)}&limit=5&server=netease`);
         const list=await res.json();
@@ -2685,7 +2692,7 @@
           }
         }
       }catch(e){}
-      // 4) Qishui via station backend
+      // 5) Qishui via station backend
       try{
         const res=await fetch(`/api/qishui/search?q=${encodeURIComponent(kw)}&limit=5`);
         const j=await res.json();
